@@ -24,11 +24,11 @@
 
 (defun parse-layout (spec)
   "The columns SPEC asks for: columns separated by commas, each made of $N
-\(field N, counted from 0; $NF the last, from the number of fields (NF);
-$* the whole record) and \"text\"
-\(\\\" a quote, \\\\ a backslash inside), side by side to join them. A list of
-columns, each a list of its parts: a field's index, :LAST, :RECORD, or a
-string. An error says where SPEC is not understood."
+\(field N, counted from 0; $NF the last, from the number of fields (NF); $*
+the whole record) and \"text\" (\\\" a quote, \\\\ a backslash inside), side by
+side to join them. A list of columns, each a list of its parts: a field's
+index, :LAST, :RECORD, or a string. An error says where SPEC is not
+understood, or that it asks for a column past 999,999,999."
   (let ((columns '()) (parts '()) (i 0) (n (length spec)))
     (flet ((fail (what) (error "~a at ~d of ~a" what (1+ i) spec)))
       (loop
@@ -51,6 +51,7 @@ string. An error says where SPEC is not understood."
                         (incf i))
                        ((and (< i n) (digit-char-p (char spec i)))
                         (let ((end (or (position-if-not #'digit-char-p spec :start i) n)))
+                          (when (> (- end i) 9) (fail "No record has so many columns"))
                           (push (parse-integer spec :start i :end end) parts)
                           (setf i end)))
                        (t (fail "A $ needs a number, NF or *"))))

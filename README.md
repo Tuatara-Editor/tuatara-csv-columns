@@ -42,8 +42,10 @@ On a machine with internet:
 
 ```sh
 git clone https://github.com/Tuatara-Editor/tuatara-csv-columns
-git -C tuatara-csv-columns verify-tag "$(git -C tuatara-csv-columns describe --tags --abbrev=0)"
+git -C tuatara-csv-columns verify-commit HEAD
 ```
+
+The second command checks who signed the last commit.
 
 Copy the directory to the other machine, for instance to
 `~/tuatara-packages/tuatara-csv-columns`, and name it in the init file:
@@ -61,7 +63,7 @@ internet".
 - awk: columns rearranged as its `print` writes them.
 - csvdt, by the same author: columns counted from 0 as it counts them.
 
-## License
+## Licence
 
 GPL-3.0-or-later; see `LICENSE` at the top of this repository.
 

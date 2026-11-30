@@ -36,7 +36,11 @@ tiny pieces, a few lines each, so that a small text exercises it."
   (is equal '((0) () (1)) (csv-columns::parse-layout "$0,,$1"))
   (fail (csv-columns::parse-layout "$x"))
   (fail (csv-columns::parse-layout "\"open"))
-  (fail (csv-columns::parse-layout "$0 + $1")))
+  (fail (csv-columns::parse-layout "$0 + $1"))
+  ;; a column number past a fixnum's reach is refused as the layout's fault, not met as a type error later
+  (is equal '((999999999)) (csv-columns::parse-layout "$999999999"))
+  (true (search "so many columns" (handler-case (progn (csv-columns::parse-layout "$99999999999999999999") "")
+                                    (error (e) (princ-to-string e))))))
 
 (define-test (csv-columns record-rearranged)
   (flet ((arranged (spec record)
