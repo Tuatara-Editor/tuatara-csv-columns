@@ -42,7 +42,8 @@ column.
 
 An answer that is not understood stops the command with a message that says
 where in the answer it went wrong. Nothing is changed. The messages are
-=A $ needs a number, NF or *=, =A quote is left open= and =Not understood=.
+=A $ needs a number, NF or *=, =A quote is left open=, =No record has so many
+columns= (a number of ten digits or more) and =Not understood=.
 
 ** How a column is written
 

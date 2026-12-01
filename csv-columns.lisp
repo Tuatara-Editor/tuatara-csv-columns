@@ -1,6 +1,6 @@
 ;;;; csv-columns.lisp --- The columns of a CSV file rearranged as awk prints them.
 ;;;; Copyright (C) 2026 Michael A Jones.  GPL-3.0-or-later; see LICENSE.
-;;;; Needs: Tuatara 0.90.13
+;;;; Needs: Tuatara 0.90.52
 ;;;;
 ;;;; A package, not part of the editor: loaded by (load-package "csv-columns")
 ;;;; in the init file.
@@ -199,18 +199,18 @@ line of a large file is."
         (put-record out text from length delimiter spans count layout quotes :at from)
         (or (and (= (length out) length) (string= out text :end2 length)) out)))))
 
-(define-command csv-rearrange-columns ()
+(define-command csv-rearrange-columns (:cursors :once)
   "Rearrange the columns of every record, the columns asked for counted from
 0: $0,$1,$3,$4\"cent\",\"hello\" leaves out the third column, joins cent to
 the fifth's value and adds a column holding hello. $N is field N from 0, $NF
 the last, from the number of fields (NF), $* the whole record (alone, its own
 columns; joined, one column of its text as written); \"text\" is text as it
 is, joined to what stands beside it. A field alone keeps its quotes as
-written; joined text is quoted when it holds the separator or a quote.
-Records that come out as they were are left as they are. A field a record
-lacks is empty. The header line is rearranged too, like every other. The
-lines the selection touches, or every line; one step to undo; a large file is
-done in the background."
+written; joined text is quoted when it holds the separator, a quote or a line
+end, or begins or ends with a space. Records that come out as they were are
+left as they are. A field a record lacks is empty. The header line is
+rearranged too, like every other. The lines the selection touches, or every
+line; one step to undo; a large file is done in the background."
   (let* ((buffer (current-buffer))
          (spec (read-string "Columns from $0 ($0,$2,$1\"text\"): "))
          (delimiter (csv-delimiter buffer)))

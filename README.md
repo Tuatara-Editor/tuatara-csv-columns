@@ -18,7 +18,7 @@ what a column can be, how it is written and how large files are handled.
 
 ## What it needs
 
-- Tuatara 0.90.13 or later.
+- Tuatara 0.90.52 or later.
 - Nothing else.
 
 ## Installing it, step by step
