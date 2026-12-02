@@ -31,4 +31,4 @@ no more than the line it becomes.
   found one at a time, so a column number past 256 works, only more slowly.
   Nothing in the settings changes the number.
 - The package works only on CSV and TSV buffers, and the columns are numbered
-  from 0, never from 1.
+  as =*column-number-start*= says.

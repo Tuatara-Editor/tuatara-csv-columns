@@ -1,14 +1,14 @@
 ;;;; csv-columns.lisp --- The columns of a CSV file rearranged as awk prints them.
 ;;;; Copyright (C) 2026 Michael A Jones.  GPL-3.0-or-later; see LICENSE.
-;;;; Needs: Tuatara 0.90.52
+;;;; Needs: Tuatara 0.90.54
 ;;;;
 ;;;; A package, not part of the editor: loaded by (load-package "csv-columns")
 ;;;; in the init file.
 ;;;;
 ;;;; In a CSV or TSV buffer, C-c r a rearranges the columns of every record
-;;;; as awk's print does, columns counted from 0 as csvdt counts them:
-;;;; $0,$1,$3,$4"cent","hello" leaves out the third column, puts cent after
-;;;; the fifth's value and adds a column holding hello. A record is a line,
+;;;; as awk's print does, columns numbered as *column-number-start* says (from
+;;;; 1 unless set): $1,$2,$4,$5"cent","hello" leaves out the third column,
+;;;; puts cent after the fifth's value and adds a column holding hello. A record is a line,
 ;;;; as CSV mode reads one. One step to undo, done in the background on all
 ;;;; but two cores when the file is large, as keep-lines is. Keeping,
 ;;;; deleting, showing and hiding records by a column is Tuatara's own
@@ -24,11 +24,13 @@
 
 (defun parse-layout (spec)
   "The columns SPEC asks for: columns separated by commas, each made of $N
-\(field N, counted from 0; $NF the last, from the number of fields (NF); $*
-the whole record) and \"text\" (\\\" a quote, \\\\ a backslash inside), side by
-side to join them. A list of columns, each a list of its parts: a field's
-index, :LAST, :RECORD, or a string. An error says where SPEC is not
-understood, or that it asks for a column past 999,999,999."
+\(field N, numbered as *COLUMN-NUMBER-START* says, an old $0 read as the first
+column while *LINE-COL-COUNT-DWIM* is true; $NF the last, from the number of
+fields (NF); $* the whole record) and \"text\" (\\\" a quote, \\\\ a backslash
+inside), side by side to join them. A list of columns, each a list of its
+parts: a field's index from 0, :LAST, :RECORD, or a string. An error says where
+SPEC is not understood, or that it asks for a column past 999,999,999; a
+number below the first column is refused as USER-COUNT-INDEX refuses it."
   (let ((columns '()) (parts '()) (i 0) (n (length spec)))
     (flet ((fail (what) (error "~a at ~d of ~a" what (1+ i) spec)))
       (loop
@@ -52,7 +54,7 @@ understood, or that it asks for a column past 999,999,999."
                        ((and (< i n) (digit-char-p (char spec i)))
                         (let ((end (or (position-if-not #'digit-char-p spec :start i) n)))
                           (when (> (- end i) 9) (fail "No record has so many columns"))
-                          (push (parse-integer spec :start i :end end) parts)
+                          (push (user-count-index (parse-integer spec :start i :end end) :column :from 0) parts)
                           (setf i end)))
                        (t (fail "A $ needs a number, NF or *"))))
                 ((char= c #\")
@@ -200,10 +202,12 @@ line of a large file is."
         (or (and (= (length out) length) (string= out text :end2 length)) out)))))
 
 (define-command csv-rearrange-columns (:cursors :once)
-  "Rearrange the columns of every record, the columns asked for counted from
-0: $0,$1,$3,$4\"cent\",\"hello\" leaves out the third column, joins cent to
-the fifth's value and adds a column holding hello. $N is field N from 0, $NF
-the last, from the number of fields (NF), $* the whole record (alone, its own
+  "Rearrange the columns of every record, the columns asked for numbered as
+*COLUMN-NUMBER-START* says (from 1 unless set): $1,$2,$4,$5\"cent\",\"hello\"
+leaves out the third column, joins cent to the fifth's value and adds a column
+holding hello. $N is field N, with the first number as *COLUMN-NUMBER-START*
+says (an old $0 still the first column while *LINE-COL-COUNT-DWIM* is true),
+$NF the last, from the number of fields (NF), $* the whole record (alone, its own
 columns; joined, one column of its text as written); \"text\" is text as it
 is, joined to what stands beside it. A field alone keeps its quotes as
 written; joined text is quoted when it holds the separator, a quote or a line
@@ -212,7 +216,8 @@ left as they are. A field a record lacks is empty. The header line is
 rearranged too, like every other. The lines the selection touches, or every
 line; one step to undo; a large file is done in the background."
   (let* ((buffer (current-buffer))
-         (spec (read-string "Columns from $0 ($0,$2,$1\"text\"): "))
+         (spec (read-string (let ((first (user-count-number 0 :column)))
+                        (format nil "Columns from $~d ($~d,$~d,$~d\"text\"): " first first (+ first 2) (1+ first)))))
          (delimiter (csv-delimiter buffer)))
     (multiple-value-bind (start end) (selected-lines buffer)
       (unless start (setf start 0 end (buffer-size buffer)))

@@ -7,7 +7,7 @@ The package that rearranges the columns of a CSV or TSV file as awk's =print=
 does.
 
 csv-columns adds one command to Tuatara's CSV mode. It reads a list of columns,
-such as =$0,$2,$1"text"=, and rewrites every record of the buffer to hold
+such as =$1,$3,$2"text"=, and rewrites every record of the buffer to hold
 those columns, in that order. A column can be a field of the record, a piece of
 text, or the two joined.
 
@@ -25,11 +25,14 @@ with =csv-define-separator=. In any other buffer the command is not bound.
 A record is a line, as CSV mode reads one. A quoted field does not run on over
 a line end.
 
-** Counting from 0
+** Numbering the columns
 
-Columns are counted from 0, as csvdt counts them. =$0= is the first column and
-=$1= the second. =$*= is the whole record, as in csvdt, and =$NF= is the last
-column of each record.
+Columns are numbered as the setting =*column-number-start*= says: from 1 by
+default, so =$1= is the first column and =$2= the second, and from 0 when the
+setting is 0. While =*line-col-count-dwim*= is true (the default), an =$0= typed
+with the default start still means the first column, as awk and csvdt count it;
+when the setting is nil, that =$0= is refused with a message saying why. =$*=
+is the whole record, as in csvdt, and =$NF= is the last column of each record.
 
 ** The key
 

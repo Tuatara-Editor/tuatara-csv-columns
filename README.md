@@ -7,13 +7,13 @@ The columns of every record of a CSV or TSV file, rearranged as awk's `print`
 does. One of the Tuatara project's packages, not part of the editor.
 
 `C-c r a` in a CSV buffer asks for the columns you want, such as
-`$0,$2,$1"text"`, and rewrites the file to hold them. Columns are counted from
-0, as [csvdt](https://github.com/YardQuit/csvdt) counts them. The manual says
+`$1,$3,$2"text"`, and rewrites the file to hold them. Columns are numbered as
+the setting `*column-number-start*` says, from 1 by default. The manual says
 what a column can be, how it is written and how large files are handled.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="media/csv-columns-light.gif">
-  <img alt="A bird count in a CSV file with its columns rearranged by an answer like $3,$4,$1,$0, then joined to text, each change undone in one step." src="media/csv-columns.gif">
+  <img alt="A bird count in a CSV file with its columns rearranged by an answer like $4,$5,$2,$1, then joined to text, each change undone in one step." src="media/csv-columns.gif">
 </picture>
 
 ## What it needs
@@ -61,7 +61,7 @@ internet".
 ## Credits
 
 - awk: columns rearranged as its `print` writes them.
-- csvdt, by the same author: columns counted from 0 as it counts them.
+- csvdt, by the same author: the same $* and $NF.
 
 ## Licence
 
