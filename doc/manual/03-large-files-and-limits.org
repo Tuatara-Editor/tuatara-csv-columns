@@ -15,12 +15,6 @@ step to undo, the same as for a small file.
 On a file of 11.5 GB with 100 million records, rearranging every record as in
 chapter 2 took 30 seconds.
 
-** Each record is read once
-
-Each record is read once and the new one is the only thing made. The package
-measures the new record first and then fills it, so a line of a large file costs
-no more than the line it becomes.
-
 ** Limits
 
 - A record is a line. A quoted field that runs on over a line end is not one

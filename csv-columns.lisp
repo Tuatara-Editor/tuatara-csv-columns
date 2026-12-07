@@ -28,11 +28,12 @@
 column while *LINE-COL-COUNT-DWIM* is true; $NF the last, from the number of
 fields (NF); $* the whole record) and \"text\" (\\\" a quote, \\\\ a backslash
 inside), side by side to join them. A list of columns, each a list of its
-parts: a field's index from 0, :LAST, :RECORD, or a string. An error says where
-SPEC is not understood, or that it asks for a column past 999,999,999; a
-number below the first column is refused as USER-COUNT-INDEX refuses it."
+parts: a field's index from 0, :LAST, :RECORD, or a string. A refusal (REFUSE)
+says where SPEC is not understood, or that it asks for a column past
+999,999,999; a number below the first column is refused as USER-COUNT-INDEX
+refuses it. A number is of ASCII digits alone."
   (let ((columns '()) (parts '()) (i 0) (n (length spec)))
-    (flet ((fail (what) (error "~a at ~d of ~a" what (1+ i) spec)))
+    (flet ((fail (what) (refuse "~a at ~d of ~a" what (1+ i) spec)))
       (loop
         (loop while (and (< i n) (member (char spec i) '(#\Space #\Tab))) do (incf i))
         (when (>= i n)
@@ -51,10 +52,11 @@ number below the first column is refused as USER-COUNT-INDEX refuses it."
                        ((and (< i n) (char= (char spec i) #\*))
                         (push :record parts)
                         (incf i))
-                       ((and (< i n) (digit-char-p (char spec i)))
-                        (let ((end (or (position-if-not #'digit-char-p spec :start i) n)))
-                          (when (> (- end i) 9) (fail "No record has so many columns"))
-                          (push (user-count-index (parse-integer spec :start i :end end) :column :from 0) parts)
+                       ((and (< i n) (char<= #\0 (char spec i) #\9))
+                        (let* ((end (or (position-if-not (lambda (c) (char<= #\0 c #\9)) spec :start i) n))
+                               (number (whole-number spec :start i :end end :most-digits 9 :digits-only t)))
+                          (unless number (fail "No record has so many columns"))
+                          (push (user-count-index number :column :from 0) parts)
                           (setf i end)))
                        (t (fail "A $ needs a number, NF or *"))))
                 ((char= c #\")

@@ -67,8 +67,7 @@ of the first field.
 
 Every line is rearranged, the header too, as awk would. With a selection, only
 the lines it touches are. A line that comes out as it was is left alone and is
-not counted as rearranged. A line longer than 16 MiB is left as it was; the
-message at the end says how many were.
+not counted as rearranged. Chapter 3 says which lines are too long to be.
 
 When the command ends, the echo area says how many lines it rearranged. On an
 empty buffer, or a selection with no lines, it says =No records to rearrange=.

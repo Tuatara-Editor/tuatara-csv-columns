@@ -22,9 +22,6 @@ The command is bound in CSV mode, and so in a buffer of a CSV file or a TSV
 buffer: the one it found (comma, semicolon, tab or pipe) or the one you set
 with =csv-define-separator=. In any other buffer the command is not bound.
 
-A record is a line, as CSV mode reads one. A quoted field does not run on over
-a line end.
-
 ** Numbering the columns
 
 Columns are numbered as the setting =*column-number-start*= says: from 1 by

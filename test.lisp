@@ -39,6 +39,9 @@ tiny pieces, a few lines each, so that a small text exercises it."
   (fail (csv-columns::parse-layout "$x"))
   (fail (csv-columns::parse-layout "\"open"))
   (fail (csv-columns::parse-layout "$1 + $2"))
+  ;; a typing slip is refused in words, and a digit of another script is no number
+  (fail (csv-columns::parse-layout "$x") 'tuatara:refusal)
+  (fail (csv-columns::parse-layout (format nil "$~c" (code-char #x661))) 'tuatara:refusal)
   ;; a column number past a fixnum's reach is refused as the layout's fault, not met as a type error later
   (is equal '((999999998)) (csv-columns::parse-layout "$999999999"))
   (true (search "so many columns" (handler-case (progn (csv-columns::parse-layout "$99999999999999999999") "")
@@ -140,3 +143,15 @@ tiny pieces, a few lines each, so that a small text exercises it."
          (is string= "ab!" (csv-columns::rearranged-record "a,b" 3 44 (csv-columns::parse-layout "$1$2\"!\"")))
       (setf (fdefinition 'csv-columns::column-needs-quotes-p) kept))
     (is = 1 asked)))
+
+(defparameter *csv-columns-test-root* (make-pathname :name nil :type nil :defaults *load-truename*)
+  "The package's directory, where its source and README are.")
+
+(define-test (csv-columns csv-columns-readme-names-the-needed-tuatara)
+  :description "The README names the Tuatara version that the Needs line of the source header names."
+  (let* ((source (alexandria:read-file-into-string (merge-pathnames "csv-columns.lisp" *csv-columns-test-root*)))
+         (readme (alexandria:read-file-into-string (merge-pathnames "README.md" *csv-columns-test-root*)))
+         (needs (cl-ppcre:register-groups-bind (version) ("(?m)^;;;; Needs: Tuatara (\\S+)$" source) version))
+         (named (cl-ppcre:register-groups-bind (version) ("(?m)^- Tuatara (\\S+) or later\\.$" readme) version)))
+    (true needs)
+    (is equal needs named)))
