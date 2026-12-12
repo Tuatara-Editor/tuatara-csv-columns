@@ -13,7 +13,7 @@ in the mode line, and ~C-x j~ shows how far the job has got. The result is one
 step to undo, the same as for a small file.
 
 On a file of 11.5 GB with 100 million records, rearranging every record as in
-chapter 2 took 30 seconds.
+chapter 2 took 25 seconds.
 
 ** Limits
 

@@ -70,15 +70,24 @@ refuses it. A number is of ASCII digits alone."
                               (write-char (char spec (1+ i)) out)
                               (incf i 2))
                              (t (write-char d out) (incf i)))))
-                   (push (get-output-stream-string out) parts)))
+                   (push (coerce (get-output-stream-string out) '(simple-array character (*))) parts)))
                 (t (fail "Not understood"))))))))
 
+;; Every line of a large file goes through these, on all but two cores at
+;; once: they are typed for speed and make nothing but the new record.
+
+(deftype record-text ()
+  "The text of a record as the work on lines hands it over: a string of
+characters, not a base string."
+  '(simple-array character (*)))
+
+(declaim (inline field-span))
 (defun field-span (text from length delimiter spans count part)
   "Where the field PART names (an index, :LAST or :RECORD) stands in the
 record TEXT holds from FROM below LENGTH, as written: START and END, both
 LENGTH for a field the record lacks. SPANS holds where the record's first
 fields are and COUNT how many it has (CSV-FIELD-SPANS)."
-  (declare (type (simple-array fixnum (*)) spans) (type fixnum from length count))
+  (declare (type (simple-array fixnum (*)) spans) (type fixnum from length count) (optimize speed))
   (let ((index (case part (:record -1) (:last (1- count)) (t part))))
     (declare (type fixnum index))
     (cond ((minusp index) (values from length))
@@ -87,11 +96,12 @@ fields are and COUNT how many it has (CSV-FIELD-SPANS)."
           ;; past what SPANS has room for ($NF of a wide record)
           (t (csv-field-bounds text from length delimiter index)))))
 
+(declaim (inline put-value))
 (defun put-value (out at text start end unquote double)
   "Put TEXT from START below END in the string OUT from AT, or only count it
 when OUT is NIL: with UNQUOTE a doubled quote as one, with DOUBLE each quote
 doubled. Where the next character goes."
-  (declare (type (or null (simple-array character (*))) out) (type simple-string text)
+  (declare (type (or null record-text) out) (type record-text text)
            (type fixnum at start end) (optimize speed))
   (if (not (or unquote double))
       (progn (when out (replace out text :start1 at :start2 start :end2 end))
@@ -114,9 +124,11 @@ doubled. Where the next character goes."
   "True when the column made of PARTS joined must be quoted: its text holds
 the DELIMITER (a character), a quote or a line end, or begins or ends with a
 space."
+  (declare (type record-text text) (type fixnum from length count) (type character delimiter)
+           (type (simple-array fixnum (*)) spans) (optimize speed))
   (let ((first-char nil) (last-char nil))
     (flet ((look (string start end)
-             (declare (type simple-string string) (type fixnum start end))
+             (declare (type record-text string) (type fixnum start end))
              (when (< start end)
                (unless first-char (setf first-char (schar string start)))
                (setf last-char (schar string (1- end)))
@@ -124,7 +136,7 @@ space."
                      for c = (schar string i)
                      thereis (or (char= c delimiter) (char= c #\") (char= c #\Newline) (char= c #\Return))))))
       (or (loop for part in parts
-                thereis (cond ((stringp part) (look part 0 (length part)))
+                thereis (cond ((stringp part) (look part 0 (length (the record-text part))))
                               ((eq part :record) (look text from length))
                               (t (multiple-value-bind (start end)
                                      (multiple-value-call #'csv-value-bounds text
@@ -133,6 +145,7 @@ space."
           (eql first-char #\Space)
           (eql last-char #\Space)))))
 
+(declaim (inline field-alone-p))
 (defun field-alone-p (column)
   "True when COLUMN, a column of a layout, is one field alone, written as it is."
   (and column (null (rest column)) (not (stringp (first column)))))
@@ -141,29 +154,29 @@ space."
   "Put the record LAYOUT makes of TEXT from FROM below LENGTH in the string
 OUT from AT, or only count it when OUT is NIL (REARRANGED-RECORD); QUOTES,
 a bit for each column of LAYOUT, 1 for one to be quoted. Where it ends."
-  (declare (type simple-bit-vector quotes))
-  (let ((at at))
-    (declare (type fixnum at))
-    (loop for (column . more) on layout for k of-type fixnum from 0
-          do (if (field-alone-p column)
-                 ;; one field alone: as it is written
-                 (multiple-value-bind (start end) (field-span text from length delimiter spans count (first column))
-                   (setf at (put-value out at text start end nil nil)))
-                 (let ((quote (= 1 (sbit quotes k))))
-                   (when quote (when out (setf (schar out at) #\")) (incf at))
-                   (dolist (part column)
-                     (setf at (cond ((stringp part) (put-value out at part 0 (length part) nil quote))
-                                    ;; the whole record as it is written
-                                    ((eq part :record) (put-value out at text from length nil quote))
-                                    (t (multiple-value-bind (start end quoted)
-                                           (multiple-value-call #'csv-value-bounds text
-                                             (field-span text from length delimiter spans count part))
-                                         (put-value out at text start end quoted quote))))))
-                   (when quote (when out (setf (schar out at) #\")) (incf at))))
-             (when more
-               (when out (setf (schar out at) delimiter))
-               (incf at)))
-    at))
+  (declare (type simple-bit-vector quotes) (type (or null record-text) out) (type record-text text)
+           (type fixnum from length count at) (type character delimiter)
+           (type (simple-array fixnum (*)) spans) (optimize speed))
+  (loop for (column . more) on layout for k of-type fixnum from 0
+        do (if (field-alone-p column)
+               ;; one field alone: as it is written
+               (multiple-value-bind (start end) (field-span text from length delimiter spans count (first column))
+                 (setf at (put-value out at text start end nil nil)))
+               (let ((quote (= 1 (sbit quotes k))))
+                 (when quote (when out (setf (schar out at) #\")) (incf at))
+                 (dolist (part column)
+                   (setf at (cond ((stringp part) (put-value out at part 0 (length (the record-text part)) nil quote))
+                                  ;; the whole record as it is written
+                                  ((eq part :record) (put-value out at text from length nil quote))
+                                  (t (multiple-value-bind (start end quoted)
+                                         (multiple-value-call #'csv-value-bounds text
+                                           (field-span text from length delimiter spans count part))
+                                       (put-value out at text start end quoted quote))))))
+                 (when quote (when out (setf (schar out at) #\")) (incf at))))
+           (when more
+             (when out (setf (schar out at) delimiter))
+             (incf at)))
+  at)
 
 (defparameter *layout-most-placed* 256
   "How many of a record's first fields are placed at once for a layout; fields
@@ -172,34 +185,40 @@ further on are found one at a time.")
 (defun layout-width (layout)
   "How many of a record's first fields LAYOUT names by number, to place at
 once: one more than the largest index it names, at least one, at most
-*LAYOUT-MOST-PLACED*."
-  (min *layout-most-placed*
-       (1+ (reduce #'max (loop for column in layout append (remove-if-not #'integerp column)) :initial-value 0))))
+*LAYOUT-MOST-PLACED*. The second value is the last field a record need be
+read to, that largest index, or NIL when LAYOUT names the last field or the
+whole record, which take reading it all."
+  (let ((most (reduce #'max (loop for column in layout append (remove-if-not #'integerp column)) :initial-value 0)))
+    (values (min *layout-most-placed* (1+ most))
+            (unless (some (lambda (column) (or (member :last column) (member :record column))) layout)
+              most))))
 
-(defun rearranged-record (text length delimiter layout &optional (width (layout-width layout)))
+(defun rearranged-record (text length delimiter layout &optional (width (layout-width layout))
+                                                                 (last (nth-value 1 (layout-width layout))))
   "The record TEXT holds in its first LENGTH characters, its columns as
-LAYOUT (PARSE-LAYOUT) asks, DELIMITER the code of the separator, WIDTH its
-LAYOUT-WIDTH. A column of one field alone is that field as written. One
-joining several parts, or a text, is written anew, quoted when it needs to
-be (a quote inside doubled). $* there is the record as it is written. A
+LAYOUT (PARSE-LAYOUT) asks, DELIMITER the code of the separator, WIDTH and
+LAST its LAYOUT-WIDTH. A column of one field alone is that field as written.
+One joining several parts, or a text, is written anew, quoted when it needs
+to be (a quote inside doubled). $* there is the record as it is written. A
 field the record lacks is empty. A byte-order mark the record begins with,
 as a file's first line may, is no part of its first field and stays at its
-start. T when the record comes out as it was. The record is read once and
-the new one is the only thing made, measured first and then filled, as every
-line of a large file is."
-  (let ((delimiter (code-char delimiter))
-        (spans (make-array (* 2 width) :element-type 'fixnum :initial-element 0))
-        (quotes (make-array (length layout) :element-type 'bit :initial-element 0))
-        (mark (and (plusp length) (char= (char text 0) (code-char #xfeff)))))
-    (declare (dynamic-extent spans quotes))
+start. T when the record comes out as it was. The record is read once, no
+further than the last field LAYOUT needs, and the new one is the only thing
+made, measured first and then filled, as every line of a large file is."
+  (let* ((text (if (typep text 'record-text) text (coerce text 'record-text)))
+         (delimiter (code-char delimiter))
+         (spans (make-array (* 2 width) :element-type 'fixnum :initial-element 0))
+         (quotes (make-array (length layout) :element-type 'bit :initial-element 0))
+         (mark (and (plusp length) (char= (schar text 0) (code-char #xfeff)))))
+    (declare (dynamic-extent spans quotes) (type record-text text) (type fixnum length))
     (let* ((from (if mark 1 0))
-           (count (csv-field-spans text from length delimiter spans)))
-      (loop for column in layout for k from 0
+           (count (csv-field-spans text from length delimiter spans 0 last)))
+      (loop for column in layout for k of-type fixnum from 0
             unless (field-alone-p column)
               do (when (column-needs-quotes-p text from length delimiter spans count column)
                    (setf (sbit quotes k) 1)))
       (let ((out (make-string (put-record nil text from length delimiter spans count layout quotes :at from))))
-        (when mark (setf (char out 0) (code-char #xfeff)))
+        (when mark (setf (schar out 0) (code-char #xfeff)))
         (put-record out text from length delimiter spans count layout quotes :at from)
         (or (and (= (length out) length) (string= out text :end2 length)) out)))))
 
@@ -225,12 +244,13 @@ line; one step to undo; a large file is done in the background."
       (unless start (setf start 0 end (buffer-size buffer)))
       (cond ((string= (string-trim " " spec) "") (message "No columns given: nothing rearranged"))
             ((>= start end) (message "No records to rearrange"))
-            (t (let* ((layout (parse-layout spec)) (width (layout-width layout)))
-                 (rewrite-lines buffer start end "Rearranging columns"
-                                (lambda (text length) (rearranged-record text length delimiter layout width))
-                                (lambda (gone changed)
-                                  (declare (ignore gone))
-                                  (format nil "Rearranged ~:d line~:p" changed)))))))))
+            (t (let ((layout (parse-layout spec)))
+                 (multiple-value-bind (width last) (layout-width layout)
+                   (rewrite-lines buffer start end "Rearranging columns"
+                                  (lambda (text length) (rearranged-record text length delimiter layout width last))
+                                  (lambda (gone changed)
+                                    (declare (ignore gone))
+                                    (format nil "Rearranged ~:d line~:p" changed))))))))))
 
 ;;; Keys
 

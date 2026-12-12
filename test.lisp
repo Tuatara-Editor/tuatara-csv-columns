@@ -117,6 +117,14 @@ tiny pieces, a few lines each, so that a small text exercises it."
   (is string= (format nil "b,a~a~%d,c~a~%" #\Return #\Return)
       (csv-columns-after "C-c r a $ 2 , $ 1 RET" (format nil "a,b~a~%c,d~a~%" #\Return #\Return) :crlf t)))
 
+(define-test (csv-columns records-read-no-further-than-needed)
+  ;; a record is read to the last field the columns name, all of it for $NF or $*
+  (is equal '(3 2) (multiple-value-list (csv-columns::layout-width (csv-columns::parse-layout "$3,$1"))))
+  (is equal '(1 nil) (multiple-value-list (csv-columns::layout-width (csv-columns::parse-layout "$NF"))))
+  (is equal '(2 nil) (multiple-value-list (csv-columns::layout-width (csv-columns::parse-layout "$2,$*\"x\""))))
+  ;; what follows the last field named is never looked at, a quote left open there too
+  (is string= "b,a" (csv-columns::rearranged-record "a,b,\"c" 5 44 (csv-columns::parse-layout "$2,$1"))))
+
 (define-test (csv-columns whole-record-joined)
   ;; $* joined to text is one column of the record as written, its quotes doubled
   (is string= "\"\"\"a\"\",\"\"b\"\"x\""
