@@ -8,11 +8,11 @@
 ;;;; In a CSV or TSV buffer, C-c r a rearranges the columns of every record
 ;;;; as awk's print does, columns numbered as *column-number-start* says (from
 ;;;; 1 unless set): $1,$2,$4,$5"cent","hello" leaves out the third column,
-;;;; puts cent after the fifth's value and adds a column holding hello. A record is a line,
-;;;; as CSV mode reads one. One step to undo, done in the background on all
-;;;; but two cores when the file is large, as keep-lines is. Keeping,
-;;;; deleting, showing and hiding records by a column is Tuatara's own
-;;;; (C-x / k, d, f and h).
+;;;; puts cent after the fifth's value and adds a column holding hello. A
+;;;; record is a line, as CSV mode reads one. One step to undo, done in the
+;;;; background on all but two cores when the file is large, as keep-lines is.
+;;;; Keeping, deleting, showing and hiding records by a column is Tuatara's
+;;;; own (C-x / k, d, f and h).
 
 (defpackage #:csv-columns
   (:use #:cl #:tuatara)
@@ -31,13 +31,14 @@ inside), side by side to join them. A list of columns, each a list of its
 parts: a field's index from 0, :LAST, :RECORD, or a string. A refusal (REFUSE)
 says where SPEC is not understood, or that it asks for a column past
 999,999,999; a number below the first column is refused as USER-COUNT-INDEX
-refuses it. A number is of ASCII digits alone."
+refuses it. A number is of ASCII digits alone. NIL when SPEC holds nothing
+but spaces and tabs."
   (let ((columns '()) (parts '()) (i 0) (n (length spec)))
     (flet ((fail (what) (refuse "~a at ~d of ~a" what (1+ i) spec)))
       (loop
         (loop while (and (< i n) (member (char spec i) '(#\Space #\Tab))) do (incf i))
         (when (>= i n)
-          (push (nreverse parts) columns)
+          (when (or parts columns) (push (nreverse parts) columns))
           (return (nreverse columns)))
         (let ((c (char spec i)))
           (cond ((char= c #\,)
@@ -242,10 +243,10 @@ line; one step to undo; a large file is done in the background."
          (delimiter (csv-delimiter buffer)))
     (multiple-value-bind (start end) (selected-lines buffer)
       (unless start (setf start 0 end (buffer-size buffer)))
-      (cond ((string= (string-trim " " spec) "") (message "No columns given: nothing rearranged"))
-            ((>= start end) (message "No records to rearrange"))
-            (t (let ((layout (parse-layout spec)))
-                 (multiple-value-bind (width last) (layout-width layout)
+      (let ((layout (parse-layout spec)))
+        (cond ((null layout) (message "No columns given: nothing rearranged"))
+              ((>= start end) (message "No records to rearrange"))
+              (t (multiple-value-bind (width last) (layout-width layout)
                    (rewrite-lines buffer start end "Rearranging columns"
                                   (lambda (text length) (rearranged-record text length delimiter layout width last))
                                   (lambda (gone changed)

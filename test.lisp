@@ -117,6 +117,13 @@ tiny pieces, a few lines each, so that a small text exercises it."
   (is string= (format nil "b,a~a~%d,c~a~%" #\Return #\Return)
       (csv-columns-after "C-c r a $ 2 , $ 1 RET" (format nil "a,b~a~%c,d~a~%" #\Return #\Return) :crlf t)))
 
+(define-test (csv-columns layout-of-blanks-asks-for-nothing)
+  ;; spaces and tabs alone ask for no column; a comma after nothing is an empty one
+  (dolist (blanks (list "" " " (string #\Tab) (format nil " ~c " #\Tab)))
+    (is eq nil (csv-columns::parse-layout blanks)))
+  (is equal '(nil nil) (csv-columns::parse-layout ","))
+  (is string= *csv-columns-sample* (csv-columns-after "C-c r a RET" *csv-columns-sample*)))
+
 (define-test (csv-columns records-read-no-further-than-needed)
   ;; a record is read to the last field the columns name, all of it for $NF or $*
   (is equal '(3 2) (multiple-value-list (csv-columns::layout-width (csv-columns::parse-layout "$3,$1"))))
