@@ -1,6 +1,6 @@
 ;;;; csv-columns.lisp --- The columns of a CSV file rearranged as awk prints them.
 ;;;; Copyright (C) 2026 Michael A Jones.  GPL-3.0-or-later; see LICENSE.
-;;;; Needs: Tuatara 0.90.54
+;;;; Needs: Tuatara 0.90.75
 ;;;;
 ;;;; A package, not part of the editor: loaded by (load-package "csv-columns")
 ;;;; in the init file.
@@ -9,8 +9,9 @@
 ;;;; as awk's print does, columns numbered as *column-number-start* says (from
 ;;;; 1 unless set): $1,$2,$4,$5"cent","hello" leaves out the third column,
 ;;;; puts cent after the fifth's value and adds a column holding hello. A
-;;;; record is a line, as CSV mode reads one. One step to undo, done in the
-;;;; background on all but two cores when the file is large, as keep-lines is.
+;;;; record is one as CSV mode reads it, a quoted field's line breaks in it and
+;;;; kept as they are. One step to undo, done in the background on all but two
+;;;; cores when the file is large, as keep-lines is.
 ;;;; Keeping, deleting, showing and hiding records by a column is Tuatara's
 ;;;; own (C-x / k, d, f and h).
 
@@ -74,7 +75,7 @@ but spaces and tabs."
                    (push (coerce (get-output-stream-string out) '(simple-array character (*))) parts)))
                 (t (fail "Not understood"))))))))
 
-;; Every line of a large file goes through these, on all but two cores at
+;; Every record of a large file goes through these, on all but two cores at
 ;; once: they are typed for speed and make nothing but the new record.
 
 (deftype record-text ()
@@ -201,11 +202,13 @@ LAYOUT (PARSE-LAYOUT) asks, DELIMITER the code of the separator, WIDTH and
 LAST its LAYOUT-WIDTH. A column of one field alone is that field as written.
 One joining several parts, or a text, is written anew, quoted when it needs
 to be (a quote inside doubled). $* there is the record as it is written. A
-field the record lacks is empty. A byte-order mark the record begins with,
-as a file's first line may, is no part of its first field and stays at its
-start. T when the record comes out as it was. The record is read once, no
-further than the last field LAYOUT needs, and the new one is the only thing
-made, measured first and then filled, as every line of a large file is."
+field the record lacks is empty. A new record of one empty column is written
+\"\", since readers of CSV pass over an empty line. A byte-order mark the
+record begins with, as a file's first line may, is no part of its first field
+and stays at its start. T when the record comes out as it was. The record is
+read once, no further than the last field LAYOUT needs, and the new one is the
+only thing made, measured first and then filled, as every record of a large
+file is."
   (let* ((text (if (typep text 'record-text) text (coerce text 'record-text)))
          (delimiter (code-char delimiter))
          (spans (make-array (* 2 width) :element-type 'fixnum :initial-element 0))
@@ -221,7 +224,9 @@ made, measured first and then filled, as every line of a large file is."
       (let ((out (make-string (put-record nil text from length delimiter spans count layout quotes :at from))))
         (when mark (setf (schar out 0) (code-char #xfeff)))
         (put-record out text from length delimiter spans count layout quotes :at from)
-        (or (and (= (length out) length) (string= out text :end2 length)) out)))))
+        (cond ((and (= (length out) length) (string= out text :end2 length)) t)
+              ((= (length out) from) (concatenate 'record-text out "\"\""))
+              (t out))))))
 
 (define-command csv-rearrange-columns (:cursors :once)
   "Rearrange the columns of every record, the columns asked for numbered as
@@ -234,9 +239,13 @@ columns; joined, one column of its text as written); \"text\" is text as it
 is, joined to what stands beside it. A field alone keeps its quotes as
 written; joined text is quoted when it holds the separator, a quote or a line
 end, or begins or ends with a space. Records that come out as they were are
-left as they are. A field a record lacks is empty. The header line is
-rearranged too, like every other. The lines the selection touches, or every
-line; one step to undo; a large file is done in the background."
+left as they are. A field a record lacks is empty; a record left with one empty
+column is written \"\", as programs reading CSV pass over an empty line. A
+record is rearranged whole, the line breaks inside its quoted fields kept. The
+header is rearranged too, like every other record. The records the selection
+touches, each whole, or every record; one step to undo; a large file is done in
+the background. From a record whose quoted field is never closed on, or is still
+open 16 MiB further on, nothing is changed, and its line is said."
   (let* ((buffer (current-buffer))
          (spec (read-string (let ((first (user-count-number 0 :column)))
                         (format nil "Columns from $~d ($~d,$~d,$~d\"text\"): " first first (+ first 2) (1+ first)))))
@@ -251,7 +260,9 @@ line; one step to undo; a large file is done in the background."
                                   (lambda (text length) (rearranged-record text length delimiter layout width last))
                                   (lambda (gone changed)
                                     (declare (ignore gone))
-                                    (format nil "Rearranged ~:d line~:p" changed))))))))))
+                                    (format nil "Rearranged ~:d record~:p" changed))
+                                  ;; by whole records, line breaks in quoted fields and all
+                                  :ends t))))))))
 
 ;;; Keys
 

@@ -13,14 +13,16 @@
 (defun csv-columns-after (keys text &key on-disk (mode "csv-mode") crlf)
   "The text after typing KEYS on TEXT in MODE, with CRLF its lines ending
 with a carriage return and a newline. With ON-DISK, the work goes to disk in
-tiny pieces, a few lines each, so that a small text exercises it."
+the background, in tiny pieces, a few lines each, so that a small text exercises
+it."
   (flet ((run ()
            (session-text (nth-value 1 (run-keys-in-turns (list (format nil "M-x ~a RET ~a"
                                                                        (csv-columns-keys mode) keys)
                                                                "")
                                                          :text text :width 100 :crlf crlf)))))
     (if on-disk
-        (let ((tuatara.defaults::*rewrite-piece* 16)
+        (let ((tuatara.defaults::*rewrite-threshold* 0)
+              (tuatara.defaults::*rewrite-piece* 16)
               (tuatara.defaults::*rewrite-checkpoint* 8))
           (run))
         (run))))
@@ -146,7 +148,7 @@ tiny pieces, a few lines each, so that a small text exercises it."
   (multiple-value-bind (f editor)
       (run-keys-in-turns (list (format nil "M-x c s v - m o d e RET C-c r a ~a RET" (csv-columns-keys "$1,$2")) "")
                          :text (format nil "a,b~%c,d~%") :width 100)
-    (true (tuatara.frontend.fake:fake-frame-showing f "Rearranged 0 lines"))
+    (true (tuatara.frontend.fake:fake-frame-showing f "Rearranged 0 records"))
     (is string= (format nil "a,b~%c,d~%") (session-text editor))))
 
 (define-test (csv-columns quotes-worked-out-once)
@@ -159,6 +161,94 @@ tiny pieces, a few lines each, so that a small text exercises it."
       (setf (fdefinition 'csv-columns::column-needs-quotes-p) kept))
     (is = 1 asked)))
 
+;;; Records over several lines
+
+(defun csv-columns-written (value quoted)
+  "VALUE as a field of a record, in quotes when QUOTED is true or it needs them, each quote inside doubled."
+  (if (or quoted
+          (find-if (lambda (c) (find c (list #\, #\" #\Newline #\Return))) value)
+          (and (plusp (length value))
+               (or (char= (char value 0) #\Space) (char= (char value (1- (length value))) #\Space))))
+      (with-output-to-string (o)
+        (write-char #\" o)
+        (loop for c across value do (when (char= c #\") (write-char c o)) (write-char c o))
+        (write-char #\" o))
+      value))
+
+(defun csv-columns-read-back (text)
+  "The records of TEXT, a list of the values of each, read a character at a time by the rules of RFC 4180."
+  (let ((records '()) (record '()) (value '()) (i 0) (n (length text)))
+    (flet ((field () (push (coerce (reverse value) 'string) record) (setf value '())))
+      (loop while (< i n)
+            do (if (char= (char text i) #\")
+                   (loop (incf i)
+                         (cond ((char/= (char text i) #\") (push (char text i) value))
+                               ((and (< (1+ i) n) (char= (char text (1+ i)) #\")) (push #\" value) (incf i))
+                               (t (incf i) (return))))
+                   (loop until (find (char text i) (list #\, #\Newline #\Return))
+                         do (push (char text i) value) (incf i)))
+               (field)
+               (unless (char= (char text i) #\,)
+                 (when (char= (char text i) #\Return) (incf i))
+                 (push (reverse record) records)
+                 (setf record '()))
+               (incf i)))
+    (reverse records)))
+
+(define-test (csv-columns records-over-lines-rearranged-whole)
+  ;; the records of a list of fields, rearranged at once and in the background, are those of the fields rearranged
+  (let* ((state 17) (both (format nil "~c~%" #\Return))
+         (values (list "" "a" "bc" "x,y" "say \"hi\"" (format nil "one~%two") (format nil "one~atwo~a" both both)
+                       (format nil "\",~%\",\"~%") " b " (format nil "~%"))))
+    (flet ((pick (n) (setf state (mod (+ (* state 1103515245) 12345) 2147483648)) (mod (ash state -8) n)))
+      (dotimes (round 60)
+        (let* ((crlf (zerop (pick 2))) (line-end (if crlf both (string #\Newline)))
+               (records (cons '("n" "v" "w" "x")
+                              (loop repeat (1+ (pick 12)) collect (loop repeat 4 collect (elt values (pick 10))))))
+               (text (format nil "~{~a~}"
+                             (loop for record in records
+                                   collect (format nil "~{~a~^,~}~a"
+                                                   (mapcar (lambda (value) (csv-columns-written value (zerop (pick 3))))
+                                                           record)
+                                                   line-end)))))
+          (is equal records (csv-columns-read-back text))
+          (dolist (on-disk '(nil t))
+            (let ((after (csv-columns-after (format nil "C-c r a ~a RET" (csv-columns-keys "$3,$1,$4\"!\",$2"))
+                                            text :on-disk on-disk :crlf crlf)))
+              (is equal (loop for (n v w x) in records collect (list w n (concatenate 'string x "!") v))
+                  (csv-columns-read-back after) "round ~d, on disk ~a: ~s of ~s" round on-disk after text)
+              ;; the line ends of the records too are what they were
+              (is = (if crlf (length records) 0)
+                  (- (count #\Return after)
+                     (loop for record in records
+                           sum (loop for value in record sum (count #\Return value))))))))))))
+
+(define-test (csv-columns quoted-field-left-open)
+  ;; from a record whose quoted field is never closed on nothing is changed, and its line is said
+  (let ((text (format nil "n,v~%a,\"1~%2\"~%b,\"3~%c,4~%d,5~%")))
+    (dolist (threshold (list tuatara.defaults::*rewrite-threshold* 0))
+      (let ((tuatara.defaults::*rewrite-threshold* threshold))
+        (multiple-value-bind (f editor)
+            (run-keys-in-turns (list (format nil "M-x c s v - m o d e RET C-c r a ~a RET" (csv-columns-keys "$2,$1"))
+                                     "")
+                               :text text :width 120)
+          (is string= (format nil "v,n~%\"1~%2\",a~%b,\"3~%c,4~%d,5~%") (session-text editor))
+          (true (tuatara.frontend.fake:fake-frame-showing
+                 f "From line 4 on nothing changed, a quoted field is open there. Rearranged 2 records")))))))
+
+(define-test (csv-columns record-partly-selected-rearranged-whole)
+  ;; one line of a record selected stands for the record, and the change is one step to undo
+  (let ((text (format nil "n,v~%a,\"1~%2~%3\"~%b,4~%")))
+    (dolist (threshold (list tuatara.defaults::*rewrite-threshold* 0))
+      (dolist (undo '(nil t))
+        (let ((tuatara.defaults::*rewrite-threshold* threshold) (at (search "2" text)))
+          (is string= (if undo text (format nil "n,v~%\"1~%2~%3\",a~%b,4~%"))
+              (session-text (nth-value 1 (run-keys-in-turns
+                                          (list (format nil "C-c r a ~a RET" (csv-columns-keys "$2,$1"))
+                                                (if undo "C-x u" "")
+                                                "")
+                                          :text text :mode 'tuatara.defaults::csv-mode :mark at :point (1+ at))))))))))
+
 (defparameter *csv-columns-test-root* (make-pathname :name nil :type nil :defaults *load-truename*)
   "The package's directory, where its source and README are.")
 
@@ -170,3 +260,17 @@ tiny pieces, a few lines each, so that a small text exercises it."
          (named (cl-ppcre:register-groups-bind (version) ("(?m)^- Tuatara (\\S+) or later\\.$" readme) version)))
     (true needs)
     (is equal needs named)))
+
+(define-test (csv-columns empty-record-still-a-record)
+  ;; a record left with one empty column is an empty quoted field: readers of CSV pass over an empty line, and see no
+  ;; record after the last line end; a line empty from the start stays as it is
+  (loop for (text layout after) in '(("a,b~%,c~%x,y~%" "$1" "a~%\"\"~%x~%")
+                                     ("a,b~%x,y~%,c" "$1" "a~%x~%\"\"")
+                                     ("a,b~%x~%~%" "$2" "b~%\"\"~%~%")
+                                     ("a,b~%x,~%" "$2,$3" "b,~%,~%")
+                                     ("a,b~%\"\",c~%" "$1\"\"" "a~%\"\"~%"))
+        do (dolist (on-disk '(nil t))
+             (is string= (format nil after)
+                 (csv-columns-after (format nil "C-c r a ~a RET" (csv-columns-keys layout)) (format nil text)
+                                    :on-disk on-disk)
+                 "~a of ~s, on disk ~a" layout text on-disk))))

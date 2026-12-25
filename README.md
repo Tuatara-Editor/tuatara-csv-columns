@@ -8,7 +8,8 @@ does. One of the Tuatara project's packages, not part of the editor.
 
 `C-c r a` in a CSV buffer asks for the columns you want, such as
 `$1,$3,$2"text"`, and rewrites the file to hold them. Columns are numbered as
-the setting `*column-number-start*` says, from 1 by default. The manual says
+the setting `*column-number-start*` says, from 1 by default. A record is
+rearranged whole, line breaks inside its quoted fields kept. The manual says
 what a column can be, how it is written and how large files are handled.
 
 <picture>
@@ -18,7 +19,7 @@ what a column can be, how it is written and how large files are handled.
 
 ## What it needs
 
-- Tuatara 0.90.54 or later.
+- Tuatara 0.90.75 or later.
 - Nothing else.
 
 ## Installing it, step by step

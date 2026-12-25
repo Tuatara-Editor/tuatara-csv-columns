@@ -60,19 +60,40 @@ or begins or ends with a space. A quote inside it is doubled.
 A column that a record does not have is empty, as in awk. The record =a,b= with
 the answer =$1,$4= comes out as =a,=.
 
+A record left with one column, and that one empty, is written as =""=. Programs
+that read CSV pass over an empty line, and the record would be gone for them. A
+line that is empty to begin with stays empty.
+
 A byte-order mark at the start of the file stays at the start. It is not part
 of the first field.
 
-** Which lines
+** Which records
 
-Every line is rearranged, the header too, as awk would. With a selection, only
-the lines it touches are. A line that comes out as it was is left alone and is
-not counted as rearranged. Chapter 3 says which lines are too long to be.
+Every record is rearranged, the header too, as awk would. With a selection, only
+the records it touches are, each of them whole, even when only one of its lines
+is selected. A record that comes out as it was is left alone and is not counted
+as rearranged. Chapter 3 says which records are too long to be.
 
-When the command ends, the echo area says how many lines it rearranged. On an
+A quoted field may hold line breaks. The record then runs over several lines and
+is rearranged as one, with those line breaks kept as they are in the file. So
+=$2,$1= makes of the record
+
+#+begin_example
+Ann,"tea
+and cake"
+#+end_example
+
+this one:
+
+#+begin_example
+"tea
+and cake",Ann
+#+end_example
+
+When the command ends, the echo area says how many records it rearranged. On an
 empty buffer, or a selection with no lines, it says =No records to rearrange=.
 
 ** Undoing
 
-The whole command is one step to undo, whatever the number of lines. Press ~u~
+The whole command is one step to undo, whatever the number of records. Press ~u~
 in modal editing, or the undo key of your editing style.

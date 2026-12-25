@@ -17,10 +17,15 @@ chapter 2 took 25 seconds.
 
 ** Limits
 
-- A record is a line. A quoted field that runs on over a line end is not one
-  field.
-- A line longer than 16 MiB is left as it was. The message at the end says how
-  many lines were too long.
+- A quoted field that is opened and never closed leaves it unknown where its
+  record ends. That record and all after it are left as they were, and the
+  message says from which line on. The records before it are rearranged. The same
+  goes for a quoted field still open 16 MiB after its record began.
+- A record longer than 16 MiB, whose quoted fields are closed, is left as it was.
+  The message at the end says how many were too long, and the line of the first.
+- Where the records of a selection begin is read from the start of the file, a
+  quoted field being open or not depending on all before it. Far into a file of
+  gigabytes that is a part of the work in the background.
 - Up to 256 of a record's first fields are placed at once. Fields further on are
   found one at a time, so a column number past 256 works, only more slowly.
   Nothing in the settings changes the number.
